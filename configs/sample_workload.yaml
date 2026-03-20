@@ -1,0 +1,30 @@
+# GoBench sample workload configuration.
+# Adjust these values to match your environment and testing goals.
+
+# Human-readable label used in run IDs and reports.
+name: sample-workload
+
+# Database adapter to use. One of: postgres, redis, clickhouse, mock.
+adapter: mock
+
+# Connection string (DSN) for the selected adapter.
+# For mock adapter this field is ignored.
+connection_string: "postgres://gobench:gobench@localhost:5432/gobench?sslmode=disable"
+
+# Number of parallel worker goroutines.
+concurrency: 50
+
+# Duration of the steady-state (metric-recording) phase.
+duration: 30s
+
+# Duration of the warmup phase. Metrics collected during warmup are discarded.
+warmup_duration: 5s
+
+# Number of records the Seed phase will insert before the run begins.
+record_count: 100000
+
+# Fraction of operations that are reads (0.0 = all writes, 1.0 = all reads).
+read_ratio: 0.70
+
+# Size in bytes of the random payload used in write operations.
+payload_size_bytes: 256

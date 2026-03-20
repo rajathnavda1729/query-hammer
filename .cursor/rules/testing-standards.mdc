@@ -1,0 +1,51 @@
+---
+description: Testing conventions and patterns for GoBench
+globs: "**/*_test.go"
+alwaysApply: false
+---
+
+# Testing Standards
+
+## Test Categories
+
+### Unit Tests (`go test ./internal/...`)
+- Test engine logic with `MockAdapter` (configurable delay, error injection).
+- Test config parsing with valid/invalid YAML fixtures.
+- Test metric collector with synthetic `OperationResult` streams.
+- Test report generation with known `BenchmarkSummary` data.
+
+### Integration Tests (`go test -tags=integration ./...`)
+- Use build tag `//go:build integration` to gate tests requiring Docker.
+- Test real adapter Init/Seed/DoRead/DoWrite/Close against Docker containers.
+- Verify seeded data exists (row counts, key existence).
+- Verify generated JSON is parseable and HTML renders without template errors.
+
+## MockAdapter Requirements
+
+```go
+type MockAdapter struct {
+    ReadDelay  time.Duration
+    WriteDelay time.Duration
+    ErrorRate  float64 // 0.0 to 1.0
+}
+```
+
+- Configurable per-operation latency to simulate different DB characteristics.
+- Configurable error rate for testing error handling and reporting.
+- No external dependencies; usable in all CI environments.
+
+## Test Naming
+
+```go
+func TestRunner_StopsOnContextCancellation(t *testing.T) { ... }
+func TestCollector_SeparatesReadWriteStats(t *testing.T) { ... }
+func TestPostgresAdapter_SeedIsIdempotent(t *testing.T) { ... }
+```
+
+Use `TestSubject_Behavior` naming to make test intent clear.
+
+## Assertions
+
+- Verify timing-sensitive tests with tolerances (e.g., 5s test should finish within 5s +/- 500ms).
+- Verify throughput is within expected bounds given MockAdapter delay and concurrency.
+- Verify percentile values are reasonable (p99 >= p50, all > 0).

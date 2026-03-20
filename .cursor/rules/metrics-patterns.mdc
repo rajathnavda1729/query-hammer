@@ -1,0 +1,62 @@
+---
+description: Metrics collection and reporting patterns
+globs: "internal/metrics/**/*.go"
+alwaysApply: false
+---
+
+# Metrics Collection Patterns
+
+## Channel Design
+
+- `resultsChan` must be buffered: `make(chan OperationResult, 100_000)`
+- Workers send to channel; a single collector goroutine drains it.
+- Channel is closed by the engine AFTER `wg.Wait()` completes (all workers done).
+
+## HDR Histogram Usage
+
+- Maintain separate histograms for READ and WRITE operations.
+- Record latency in microseconds (not nanoseconds) to stay within int64 range.
+- Configure: `hdrhistogram.New(1, 60_000_000, 3)` — 1us to 60s, 3 significant digits.
+
+```go
+readHist  := hdrhistogram.New(1, 60_000_000, 3)
+writeHist := hdrhistogram.New(1, 60_000_000, 3)
+
+for res := range resultsChan {
+    latencyUs := res.Latency.Microseconds()
+    if res.OpType == "READ" {
+        readHist.RecordValue(latencyUs)
+    } else {
+        writeHist.RecordValue(latencyUs)
+    }
+}
+```
+
+## Atomic Counters
+
+Use `atomic.Int64` for counters updated by the collector (not workers directly):
+- `totalOps`, `totalErrors`, `readOps`, `writeOps`
+
+## BenchmarkSummary Structure
+
+Separate read/write stats in the output:
+
+```go
+type OperationStats struct {
+    Count       int64              `json:"count"`
+    Errors      int64              `json:"errors"`
+    Percentiles map[string]float64 `json:"latency_percentiles_ms"`
+}
+
+type BenchmarkSummary struct {
+    RunID       string         `json:"run_id"`
+    Database    string         `json:"database"`
+    Concurrency int            `json:"concurrency"`
+    DurationSec float64        `json:"duration_sec"`
+    TotalOps    int64          `json:"total_ops"`
+    Throughput  float64        `json:"throughput_ops"`
+    Errors      int64          `json:"errors"`
+    ReadStats   OperationStats `json:"read_stats"`
+    WriteStats  OperationStats `json:"write_stats"`
+}
+```

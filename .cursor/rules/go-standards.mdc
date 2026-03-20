@@ -1,0 +1,60 @@
+---
+description: Go coding standards and idioms for GoBench
+globs: "**/*.go"
+alwaysApply: false
+---
+
+# Go Coding Standards
+
+## Code Style
+
+- Run `gofmt` / `goimports` on all files. No exceptions.
+- Max function length: ~50 lines. Extract helpers when exceeding this.
+- Exported symbols must have doc comments starting with the symbol name.
+
+## Context Usage
+
+- Every function that does I/O or may block accepts `context.Context` as its first parameter.
+- Use `context.WithTimeout` or `context.WithCancel` to enforce deadlines.
+- Check `ctx.Err()` in hot loops to exit promptly on cancellation.
+
+```go
+// BAD
+func DoWork(data []byte) error { ... }
+
+// GOOD
+func DoWork(ctx context.Context, data []byte) error { ... }
+```
+
+## Concurrency Patterns
+
+- Use `sync.WaitGroup` to track worker goroutine completion.
+- Close channels from the producer side (engine closes `resultsChan` after all workers finish).
+- Use buffered channels to decouple fast producers from slower consumers.
+- Prefer `atomic.Int64` for simple counters over mutexes.
+
+```go
+// Worker exit pattern
+defer wg.Done()
+for {
+    select {
+    case <-ctx.Done():
+        return
+    default:
+        // do work, send result to channel
+    }
+}
+```
+
+## Structs and Interfaces
+
+- Define interfaces where they are consumed, not where they are implemented.
+- Keep interfaces small (3-5 methods max).
+- Use value receivers for immutable types, pointer receivers for mutable state.
+
+## Testing
+
+- Table-driven tests for functions with multiple input/output cases.
+- Use `t.Parallel()` where tests are independent.
+- Test filenames: `foo_test.go` adjacent to `foo.go`.
+- Use `testify/assert` only if already in deps; otherwise prefer stdlib `testing`.

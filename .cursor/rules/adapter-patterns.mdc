@@ -1,0 +1,56 @@
+---
+description: Database adapter implementation patterns
+globs: "internal/adapter/**/*.go"
+alwaysApply: false
+---
+
+# Adapter Implementation Patterns
+
+## DBAdapter Interface Contract
+
+Every adapter must implement all five methods. No partial implementations.
+
+```go
+type DBAdapter interface {
+    Init(ctx context.Context, connectionString string) error
+    Seed(ctx context.Context, recordCount int) error
+    DoRead(ctx context.Context) error
+    DoWrite(ctx context.Context) error
+    Close() error
+}
+```
+
+## Implementation Checklist
+
+1. **Init**: Establish connection pool, configure pool size from config, verify connectivity with a ping.
+2. **Seed**: Insert `recordCount` rows/keys. Use batch inserts where possible. Must be idempotent (drop/recreate table or flush keys).
+3. **DoRead**: Read a single random record. Use randomized key/ID selection to avoid cache bias.
+4. **DoWrite**: Insert or update a single record with randomized payload.
+5. **Close**: Drain connection pool gracefully. Log any close errors but do not panic.
+
+## Connection Pooling
+
+- Postgres: Use `sql.DB` with `SetMaxOpenConns(concurrency)` and `SetMaxIdleConns(concurrency / 2)`.
+- Redis: Configure `PoolSize` in `redis.Options` to match concurrency level.
+- ClickHouse: Use the driver's built-in pool settings.
+
+## Registration Pattern
+
+Adapters register themselves via a factory map. The engine resolves by name.
+
+```go
+var registry = map[string]func() DBAdapter{
+    "postgres":   func() DBAdapter { return &PostgresAdapter{} },
+    "redis":      func() DBAdapter { return &RedisAdapter{} },
+    "clickhouse": func() DBAdapter { return &ClickHouseAdapter{} },
+    "mock":       func() DBAdapter { return &MockAdapter{} },
+}
+
+func NewAdapter(name string) (DBAdapter, error) {
+    fn, ok := registry[name]
+    if !ok {
+        return nil, fmt.Errorf("unknown adapter: %s", name)
+    }
+    return fn(), nil
+}
+```

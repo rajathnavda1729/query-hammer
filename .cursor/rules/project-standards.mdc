@@ -1,0 +1,46 @@
+---
+description: Core project conventions and architecture standards for GoBench
+alwaysApply: true
+---
+
+# GoBench Project Standards
+
+## Project Structure
+
+```
+cmd/gobench/          CLI entrypoint (main.go)
+internal/adapter/     DBAdapter interface + implementations
+internal/engine/      Runner, worker pool orchestration
+internal/metrics/     Collector, HDR Histogram, types
+internal/config/      Config parsing (YAML/JSON workload files)
+internal/report/      JSON + HTML report generation
+```
+
+Use `internal/` to prevent external import of engine internals.
+
+## Architecture Rules
+
+- All database logic lives behind the `DBAdapter` interface. Never import DB drivers outside `internal/adapter/`.
+- The execution engine (`internal/engine/`) must be database-agnostic. It receives a `DBAdapter` via dependency injection.
+- Metrics collection uses a dedicated collector goroutine draining a buffered channel. Workers never write to the histogram directly.
+- Configuration structs live in `internal/config/`. CLI flag parsing lives in `cmd/gobench/`.
+
+## Naming Conventions
+
+- Packages: lowercase, single-word (`adapter`, `engine`, `metrics`, `config`, `report`)
+- Interfaces: noun describing capability (`DBAdapter`, `Collector`, `Reporter`)
+- Structs implementing interfaces: prefixed with the specific variant (`PostgresAdapter`, `RedisAdapter`)
+- Test files: `*_test.go` colocated with source
+
+## Error Handling
+
+- Wrap errors with `fmt.Errorf("context: %w", err)` for chain inspection
+- Adapter methods return errors; the engine logs and increments error counters
+- Never silently swallow errors
+
+## Dependencies
+
+- `github.com/HdrHistogram/hdrhistogram-go` for latency histograms
+- `gopkg.in/yaml.v3` for workload config
+- DB drivers: `github.com/lib/pq`, `github.com/redis/go-redis/v9`, `github.com/ClickHouse/clickhouse-go/v2`
+- No external frameworks for CLI; use standard `flag` package
