@@ -2,6 +2,7 @@ package adapter
 
 import (
 	"context"
+	crand "crypto/rand"
 	"encoding/hex"
 	"fmt"
 	"math/rand"
@@ -53,7 +54,7 @@ func (r *RedisAdapter) Init(ctx context.Context, cfg AdapterConfig) error {
 		size = 16
 	}
 	raw := make([]byte, size)
-	rand.Read(raw) //nolint:gosec
+	_, _ = crand.Read(raw)
 	r.payload = hex.EncodeToString(raw)
 
 	return nil
@@ -111,7 +112,7 @@ func (r *RedisAdapter) DoWrite(ctx context.Context) error {
 	if len(raw) == 0 {
 		raw = make([]byte, 8)
 	}
-	rand.Read(raw) //nolint:gosec
+	_, _ = crand.Read(raw)
 	value := hex.EncodeToString(raw)
 
 	if err := r.client.Set(ctx, key, value, 0).Err(); err != nil {

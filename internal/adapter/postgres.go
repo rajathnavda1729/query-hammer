@@ -2,6 +2,7 @@ package adapter
 
 import (
 	"context"
+	crand "crypto/rand"
 	"database/sql"
 	"encoding/hex"
 	"fmt"
@@ -61,7 +62,7 @@ func (p *PostgresAdapter) Init(ctx context.Context, cfg AdapterConfig) error {
 		size = 16
 	}
 	raw := make([]byte, size)
-	rand.Read(raw) //nolint:gosec // benchmark data, not a secret
+	_, _ = crand.Read(raw)
 	p.payload = []byte(hex.EncodeToString(raw))
 
 	return nil
@@ -160,7 +161,7 @@ func (p *PostgresAdapter) DoWrite(ctx context.Context) error {
 	if len(raw) == 0 {
 		raw = make([]byte, 8)
 	}
-	rand.Read(raw) //nolint:gosec
+	_, _ = crand.Read(raw)
 	payload := hex.EncodeToString(raw)
 
 	_, err := p.db.ExecContext(ctx,

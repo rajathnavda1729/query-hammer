@@ -10,11 +10,6 @@ import (
 //go:embed templates/report.html
 var templateFS embed.FS
 
-// latencyRow is a single row in the percentile table rendered by the template.
-type latencyRow struct {
-	MetricDelta
-}
-
 // WriteHTML renders the comparison template with data and writes the result to
 // outputPath, creating any missing parent directories.
 func WriteHTML(data ComparisonData, outputPath string) error {

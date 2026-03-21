@@ -2,6 +2,7 @@ package adapter
 
 import (
 	"context"
+	crand "crypto/rand"
 	"encoding/hex"
 	"fmt"
 	"math/rand"
@@ -63,7 +64,7 @@ func (c *ClickHouseAdapter) Init(ctx context.Context, cfg AdapterConfig) error {
 		size = 16
 	}
 	raw := make([]byte, size)
-	rand.Read(raw) //nolint:gosec
+	_, _ = crand.Read(raw)
 	c.payload = hex.EncodeToString(raw)
 
 	return nil
@@ -158,7 +159,7 @@ func (c *ClickHouseAdapter) DoWrite(ctx context.Context) error {
 	if len(raw) == 0 {
 		raw = make([]byte, 8)
 	}
-	rand.Read(raw) //nolint:gosec
+	_, _ = crand.Read(raw)
 	payload := hex.EncodeToString(raw)
 
 	if err := c.conn.Exec(ctx,
