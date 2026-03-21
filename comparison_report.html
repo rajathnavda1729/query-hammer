@@ -1,0 +1,503 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GoBench — Comparison Report</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      line-height: 1.6;
+      padding: 2rem;
+    }
+
+    header {
+      margin-bottom: 2.5rem;
+      border-bottom: 1px solid #2d3748;
+      padding-bottom: 1.5rem;
+    }
+
+    header h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: #90cdf4;
+      letter-spacing: -0.02em;
+    }
+
+    header p { color: #718096; font-size: 0.875rem; margin-top: 0.25rem; }
+
+    .run-meta {
+      display: flex;
+      gap: 2rem;
+      margin-top: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .run-badge {
+      background: #1a202c;
+      border: 1px solid #2d3748;
+      border-radius: 8px;
+      padding: 0.75rem 1.25rem;
+    }
+
+    .run-badge .label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: #718096; }
+    .run-badge .value { font-size: 0.9rem; font-weight: 600; color: #e2e8f0; margin-top: 0.2rem; }
+
+    section { margin-bottom: 3rem; }
+
+    h2 {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: #90cdf4;
+      margin-bottom: 1rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+     
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 1rem;
+    }
+
+    .card {
+      background: #1a202c;
+      border: 1px solid #2d3748;
+      border-radius: 10px;
+      padding: 1.25rem 1.5rem;
+    }
+
+    .card .metric-name  { font-size: 0.75rem; color: #718096; text-transform: uppercase; letter-spacing: 0.06em; }
+    .card .metric-value { font-size: 1.6rem; font-weight: 700; margin: 0.25rem 0; }
+    .card .metric-delta { font-size: 0.8rem; font-weight: 600; }
+    .card .metric-base  { font-size: 0.75rem; color: #718096; margin-top: 0.2rem; }
+
+    .improvement { color: #68d391; }
+    .regression  { color: #fc8181; }
+    .neutral     { color: #a0aec0; }
+
+     
+    .tables-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+    }
+
+    @media (max-width: 768px) { .tables-row { grid-template-columns: 1fr; } }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #1a202c;
+      border: 1px solid #2d3748;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    thead th {
+      background: #2d3748;
+      padding: 0.65rem 1rem;
+      text-align: left;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #a0aec0;
+    }
+
+    tbody td {
+      padding: 0.6rem 1rem;
+      font-size: 0.85rem;
+      border-top: 1px solid #2d3748;
+    }
+
+    tbody tr:hover { background: #2d3748; }
+
+    .percentile-label { color: #a0aec0; font-weight: 600; }
+
+     
+    .charts-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+    }
+
+    @media (max-width: 768px) { .charts-row { grid-template-columns: 1fr; } }
+
+    .chart-card {
+      background: #1a202c;
+      border: 1px solid #2d3748;
+      border-radius: 10px;
+      padding: 1.25rem;
+    }
+
+    .chart-card h3 { font-size: 0.85rem; color: #a0aec0; margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em; }
+
+    footer {
+      margin-top: 3rem;
+      border-top: 1px solid #2d3748;
+      padding-top: 1rem;
+      font-size: 0.75rem;
+      color: #4a5568;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>GoBench — Performance Comparison Report</h1>
+  <p>Generated 2026-03-21 06:29:06 UTC</p>
+  <div class="run-meta">
+    <div class="run-badge">
+      <div class="label">Baseline</div>
+      <div class="value">postgres_postgres-baseline_20260321T045640_47b3</div>
+    </div>
+    <div class="run-badge">
+      <div class="label">Candidate</div>
+      <div class="value">redis_redis-baseline_20260321T061543_262b</div>
+    </div>
+    <div class="run-badge">
+      <div class="label">Databases</div>
+      <div class="value">postgres → redis</div>
+    </div>
+  </div>
+</header>
+
+
+<section>
+  <h2>Summary</h2>
+  <div class="summary-grid"><div class="card">
+      <div class="metric-name">Throughput (ops/s)</div>
+      <div class="metric-value improvement">
+        44723.7
+      </div>
+      <div class="metric-delta improvement">
+        +296.5%
+        (+33443.8)
+      </div>
+      <div class="metric-base">Baseline: 11279.9</div>
+    </div><div class="card">
+      <div class="metric-name">Error Rate (%)</div>
+      <div class="metric-value improvement">
+        0.00
+      </div>
+      <div class="metric-delta improvement">
+        0.00%
+      </div>
+      <div class="metric-base">Baseline: 0.00%</div>
+    </div><div class="card">
+      <div class="metric-name">Read p99 (ms)</div>
+      <div class="metric-value improvement">
+        2.04
+      </div>
+      <div class="metric-delta improvement">
+        -36.6%
+      </div>
+      <div class="metric-base">Baseline: 3.21 ms</div>
+    </div><div class="card">
+      <div class="metric-name">Write p99 (ms)</div>
+      <div class="metric-value improvement">
+        2.03
+      </div>
+      <div class="metric-delta improvement">
+        -71.3%
+      </div>
+      <div class="metric-base">Baseline: 7.08 ms</div>
+    </div><div class="card">
+      <div class="metric-name">Read p50 (ms)</div>
+      <div class="metric-value improvement">
+        1.08
+      </div>
+      <div class="metric-delta improvement">
+        -3.4%
+      </div>
+      <div class="metric-base">Baseline: 1.12 ms</div>
+    </div><div class="card">
+      <div class="metric-name">Write p50 (ms)</div>
+      <div class="metric-value improvement">
+        1.08
+      </div>
+      <div class="metric-delta improvement">
+        -62.3%
+      </div>
+      <div class="metric-base">Baseline: 2.86 ms</div>
+    </div>
+
+  </div>
+</section>
+
+
+<section>
+  <h2>Latency Percentiles</h2>
+  <div class="tables-row">
+
+    <div>
+      <h3 style="color:#a0aec0;font-size:0.8rem;text-transform:uppercase;letter-spacing:.05em;margin-bottom:.5rem;">Reads</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Percentile</th>
+            <th>Baseline (ms)</th>
+            <th>Candidate (ms)</th>
+            <th>Delta</th>
+            <th>Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          
+          <tr>
+            <td class="percentile-label">min</td>
+            <td>0.21</td>
+            <td>0.20</td>
+            <td class="improvement">
+              -0.00
+            </td>
+            <td class="improvement">
+              -2.4%
+            </td>
+          </tr>
+          
+          <tr>
+            <td class="percentile-label">p50</td>
+            <td>1.12</td>
+            <td>1.08</td>
+            <td class="improvement">
+              -0.04
+            </td>
+            <td class="improvement">
+              -3.4%
+            </td>
+          </tr>
+          
+          <tr>
+            <td class="percentile-label">p90</td>
+            <td>1.60</td>
+            <td>1.53</td>
+            <td class="improvement">
+              -0.08
+            </td>
+            <td class="improvement">
+              -4.7%
+            </td>
+          </tr>
+          
+          <tr>
+            <td class="percentile-label">p95</td>
+            <td>1.96</td>
+            <td>1.68</td>
+            <td class="improvement">
+              -0.27
+            </td>
+            <td class="improvement">
+              -14.0%
+            </td>
+          </tr>
+          
+          <tr>
+            <td class="percentile-label">p99</td>
+            <td>3.21</td>
+            <td>2.04</td>
+            <td class="improvement">
+              -1.18
+            </td>
+            <td class="improvement">
+              -36.6%
+            </td>
+          </tr>
+          
+          <tr>
+            <td class="percentile-label">max</td>
+            <td>42.34</td>
+            <td>3.74</td>
+            <td class="improvement">
+              -38.59
+            </td>
+            <td class="improvement">
+              -91.2%
+            </td>
+          </tr>
+          
+        </tbody>
+      </table>
+    </div>
+
+    <div>
+      <h3 style="color:#a0aec0;font-size:0.8rem;text-transform:uppercase;letter-spacing:.05em;margin-bottom:.5rem;">Writes</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Percentile</th>
+            <th>Baseline (ms)</th>
+            <th>Candidate (ms)</th>
+            <th>Delta</th>
+            <th>Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          
+          <tr>
+            <td class="percentile-label">min</td>
+            <td>0.92</td>
+            <td>0.21</td>
+            <td class="improvement">
+              -0.71
+            </td>
+            <td class="improvement">
+              -76.7%
+            </td>
+          </tr>
+          
+          <tr>
+            <td class="percentile-label">p50</td>
+            <td>2.86</td>
+            <td>1.08</td>
+            <td class="improvement">
+              -1.78
+            </td>
+            <td class="improvement">
+              -62.3%
+            </td>
+          </tr>
+          
+          <tr>
+            <td class="percentile-label">p90</td>
+            <td>4.12</td>
+            <td>1.53</td>
+            <td class="improvement">
+              -2.59
+            </td>
+            <td class="improvement">
+              -62.9%
+            </td>
+          </tr>
+          
+          <tr>
+            <td class="percentile-label">p95</td>
+            <td>4.72</td>
+            <td>1.68</td>
+            <td class="improvement">
+              -3.04
+            </td>
+            <td class="improvement">
+              -64.4%
+            </td>
+          </tr>
+          
+          <tr>
+            <td class="percentile-label">p99</td>
+            <td>7.08</td>
+            <td>2.03</td>
+            <td class="improvement">
+              -5.05
+            </td>
+            <td class="improvement">
+              -71.3%
+            </td>
+          </tr>
+          
+          <tr>
+            <td class="percentile-label">max</td>
+            <td>51.30</td>
+            <td>4.80</td>
+            <td class="improvement">
+              -46.50
+            </td>
+            <td class="improvement">
+              -90.6%
+            </td>
+          </tr>
+          
+        </tbody>
+      </table>
+    </div>
+
+  </div>
+</section>
+
+
+<section>
+  <h2>Charts</h2>
+  <div class="charts-row">
+    <div class="chart-card">
+      <h3>Read Latency (ms)</h3>
+      <canvas id="readChart"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>Write Latency (ms)</h3>
+      <canvas id="writeChart"></canvas>
+    </div>
+  </div>
+</section>
+
+<footer>GoBench — generated at 2026-03-21T06:29:06Z</footer>
+
+<script>
+const labels = ['min', 'p50', 'p90', 'p95', 'p99', 'max'];
+
+const baselineColor   = 'rgba(144, 205, 244, 0.85)';
+const candidateColor  = 'rgba(104, 211, 145, 0.85)';
+const regressionColor = 'rgba(252, 129, 129, 0.85)';
+
+function candidateColors(baseline, candidate) {
+  return candidate.map((v, i) => v > baseline[i] ? regressionColor : candidateColor);
+}
+
+function makeChart(id, baselineData, candidateData, baselineLabel, candidateLabel) {
+  const candColors = candidateColors(baselineData, candidateData);
+  new Chart(document.getElementById(id), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: baselineLabel,
+          data: baselineData,
+          backgroundColor: baselineColor,
+          borderRadius: 4,
+        },
+        {
+          label: candidateLabel,
+          data: candidateData,
+          backgroundColor: candColors,
+          borderRadius: 4,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { labels: { color: '#a0aec0' } },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.parsed.y.toFixed(2)} ms` } }
+      },
+      scales: {
+        x: { ticks: { color: '#a0aec0' }, grid: { color: '#2d3748' } },
+        y: {
+          ticks: { color: '#a0aec0', callback: v => v + ' ms' },
+          grid: { color: '#2d3748' },
+          beginAtZero: true
+        }
+      }
+    }
+  });
+}
+
+makeChart('readChart',
+  [ 0.21 ,  1.12 ,  1.6 ,  1.96 ,  3.21 ,  42.34 ],
+  [ 0.2 ,  1.08 ,  1.53 ,  1.68 ,  2.04 ,  3.74 ],
+  'postgres_postgres-baseline_20260321T045640_47b3', 'redis_redis-baseline_20260321T061543_262b'
+);
+
+makeChart('writeChart',
+  [ 0.92 ,  2.86 ,  4.12 ,  4.72 ,  7.08 ,  51.3 ],
+  [ 0.21 ,  1.08 ,  1.53 ,  1.68 ,  2.03 ,  4.8 ],
+  'postgres_postgres-baseline_20260321T045640_47b3', 'redis_redis-baseline_20260321T061543_262b'
+);
+</script>
+</body>
+</html>

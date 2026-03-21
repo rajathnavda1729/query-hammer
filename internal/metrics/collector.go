@@ -80,6 +80,12 @@ func (c *Collector) Collect(results <-chan OperationResult) {
 	}
 }
 
+// LiveOps returns the total operation count recorded so far. It is safe to call
+// concurrently with Collect and is used by the live progress reporter.
+func (c *Collector) LiveOps() int64 {
+	return c.totalOps.Load()
+}
+
 // Summary builds a BenchmarkSummary from the accumulated histogram data.
 // It must be called after Collect has returned (i.e. after the results channel
 // has been closed and fully drained).

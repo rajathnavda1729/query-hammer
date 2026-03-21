@@ -1,0 +1,11 @@
+name: postgres-baseline
+adapter: postgres
+connection_string: "postgres://gobench:gobench@localhost:5432/gobench?sslmode=disable"
+
+concurrency: 20
+duration: 30s
+warmup_duration: 5s
+
+record_count: 100000
+read_ratio: 0.7
+payload_size_bytes: 256

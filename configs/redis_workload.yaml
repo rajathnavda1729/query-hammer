@@ -1,0 +1,11 @@
+name: redis-baseline
+adapter: redis
+connection_string: "redis://localhost:6379/0"
+
+concurrency: 50
+duration: 30s
+warmup_duration: 5s
+
+record_count: 100000
+read_ratio: 0.8
+payload_size_bytes: 128

@@ -1,0 +1,11 @@
+name: clickhouse-baseline
+adapter: clickhouse
+connection_string: "clickhouse://gobench:gobench@localhost:9000/gobench"
+
+concurrency: 20
+duration: 30s
+warmup_duration: 5s
+
+record_count: 100000
+read_ratio: 0.7
+payload_size_bytes: 256

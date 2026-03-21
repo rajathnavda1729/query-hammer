@@ -79,13 +79,25 @@ func Load(path string) (*WorkloadConfig, error) {
 	return &cfg, nil
 }
 
-// validate performs basic sanity checks on the parsed config.
+// noConnectionStringAdapters lists adapters that do not require a connection
+// string (e.g. the mock adapter used for unit testing).
+var noConnectionStringAdapters = map[string]bool{
+	"mock": true,
+}
+
+// validate performs sanity checks on the parsed config.
 func (c *WorkloadConfig) validate() error {
+	if c.Adapter == "" {
+		return fmt.Errorf("adapter must not be empty")
+	}
 	if c.Concurrency <= 0 {
 		return fmt.Errorf("concurrency must be > 0, got %d", c.Concurrency)
 	}
 	if c.Duration <= 0 {
 		return fmt.Errorf("duration must be > 0, got %s", c.Duration)
+	}
+	if c.WarmupDuration < 0 {
+		return fmt.Errorf("warmup_duration must be >= 0, got %s", c.WarmupDuration)
 	}
 	if c.ReadRatio < 0 || c.ReadRatio > 1 {
 		return fmt.Errorf("read_ratio must be between 0.0 and 1.0, got %f", c.ReadRatio)
@@ -93,8 +105,11 @@ func (c *WorkloadConfig) validate() error {
 	if c.RecordCount <= 0 {
 		return fmt.Errorf("record_count must be > 0, got %d", c.RecordCount)
 	}
-	if c.Adapter == "" {
-		return fmt.Errorf("adapter must not be empty")
+	if c.PayloadSizeBytes < 0 {
+		return fmt.Errorf("payload_size_bytes must be >= 0, got %d", c.PayloadSizeBytes)
+	}
+	if !noConnectionStringAdapters[c.Adapter] && c.ConnectionString == "" {
+		return fmt.Errorf("connection_string is required for adapter %q", c.Adapter)
 	}
 	return nil
 }

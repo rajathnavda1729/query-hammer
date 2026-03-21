@@ -1,0 +1,401 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GoBench — Comparison Report</title>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #0f1117;
+      color: #e2e8f0;
+      line-height: 1.6;
+      padding: 2rem;
+    }
+
+    header {
+      margin-bottom: 2.5rem;
+      border-bottom: 1px solid #2d3748;
+      padding-bottom: 1.5rem;
+    }
+
+    header h1 {
+      font-size: 1.75rem;
+      font-weight: 700;
+      color: #90cdf4;
+      letter-spacing: -0.02em;
+    }
+
+    header p { color: #718096; font-size: 0.875rem; margin-top: 0.25rem; }
+
+    .run-meta {
+      display: flex;
+      gap: 2rem;
+      margin-top: 1rem;
+      flex-wrap: wrap;
+    }
+
+    .run-badge {
+      background: #1a202c;
+      border: 1px solid #2d3748;
+      border-radius: 8px;
+      padding: 0.75rem 1.25rem;
+    }
+
+    .run-badge .label { font-size: 0.7rem; text-transform: uppercase; letter-spacing: 0.08em; color: #718096; }
+    .run-badge .value { font-size: 0.9rem; font-weight: 600; color: #e2e8f0; margin-top: 0.2rem; }
+
+    section { margin-bottom: 3rem; }
+
+    h2 {
+      font-size: 1.1rem;
+      font-weight: 600;
+      color: #90cdf4;
+      margin-bottom: 1rem;
+      text-transform: uppercase;
+      letter-spacing: 0.06em;
+    }
+
+    /* ── Summary cards ─────────────────────────────────────────── */
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+      gap: 1rem;
+    }
+
+    .card {
+      background: #1a202c;
+      border: 1px solid #2d3748;
+      border-radius: 10px;
+      padding: 1.25rem 1.5rem;
+    }
+
+    .card .metric-name  { font-size: 0.75rem; color: #718096; text-transform: uppercase; letter-spacing: 0.06em; }
+    .card .metric-value { font-size: 1.6rem; font-weight: 700; margin: 0.25rem 0; }
+    .card .metric-delta { font-size: 0.8rem; font-weight: 600; }
+    .card .metric-base  { font-size: 0.75rem; color: #718096; margin-top: 0.2rem; }
+
+    .improvement { color: #68d391; }
+    .regression  { color: #fc8181; }
+    .neutral     { color: #a0aec0; }
+
+    /* ── Latency tables ────────────────────────────────────────── */
+    .tables-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+    }
+
+    @media (max-width: 768px) { .tables-row { grid-template-columns: 1fr; } }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      background: #1a202c;
+      border: 1px solid #2d3748;
+      border-radius: 10px;
+      overflow: hidden;
+    }
+
+    thead th {
+      background: #2d3748;
+      padding: 0.65rem 1rem;
+      text-align: left;
+      font-size: 0.75rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: #a0aec0;
+    }
+
+    tbody td {
+      padding: 0.6rem 1rem;
+      font-size: 0.85rem;
+      border-top: 1px solid #2d3748;
+    }
+
+    tbody tr:hover { background: #2d3748; }
+
+    .percentile-label { color: #a0aec0; font-weight: 600; }
+
+    /* ── Charts ────────────────────────────────────────────────── */
+    .charts-row {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 1.5rem;
+    }
+
+    @media (max-width: 768px) { .charts-row { grid-template-columns: 1fr; } }
+
+    .chart-card {
+      background: #1a202c;
+      border: 1px solid #2d3748;
+      border-radius: 10px;
+      padding: 1.25rem;
+    }
+
+    .chart-card h3 { font-size: 0.85rem; color: #a0aec0; margin-bottom: 1rem; text-transform: uppercase; letter-spacing: 0.05em; }
+
+    footer {
+      margin-top: 3rem;
+      border-top: 1px solid #2d3748;
+      padding-top: 1rem;
+      font-size: 0.75rem;
+      color: #4a5568;
+      text-align: center;
+    }
+  </style>
+</head>
+<body>
+
+<header>
+  <h1>GoBench — Performance Comparison Report</h1>
+  <p>Generated {{.GeneratedAt.Format "2006-01-02 15:04:05 UTC"}}</p>
+  <div class="run-meta">
+    <div class="run-badge">
+      <div class="label">Baseline</div>
+      <div class="value">{{.BaselineID}}</div>
+    </div>
+    <div class="run-badge">
+      <div class="label">Candidate</div>
+      <div class="value">{{.CandidateID}}</div>
+    </div>
+    <div class="run-badge">
+      <div class="label">Databases</div>
+      <div class="value">{{.BaselineDB}} → {{.CandidateDB}}</div>
+    </div>
+  </div>
+</header>
+
+<!-- ── Summary ─────────────────────────────────────────────────────── -->
+<section>
+  <h2>Summary</h2>
+  <div class="summary-grid">
+
+    {{- $t := .Throughput -}}
+    <div class="card">
+      <div class="metric-name">Throughput (ops/s)</div>
+      <div class="metric-value {{if $t.IsRegression}}regression{{else}}improvement{{end}}">
+        {{printf "%.1f" $t.Candidate}}
+      </div>
+      <div class="metric-delta {{if $t.IsRegression}}regression{{else}}improvement{{end}}">
+        {{if gt $t.PctChange 0.0}}+{{end}}{{printf "%.1f" $t.PctChange}}%
+        ({{if gt $t.AbsDiff 0.0}}+{{end}}{{printf "%.1f" $t.AbsDiff}})
+      </div>
+      <div class="metric-base">Baseline: {{printf "%.1f" $t.Baseline}}</div>
+    </div>
+
+    {{- $e := .ErrorRate -}}
+    <div class="card">
+      <div class="metric-name">Error Rate (%)</div>
+      <div class="metric-value {{if $e.IsRegression}}regression{{else}}improvement{{end}}">
+        {{printf "%.2f" $e.Candidate}}
+      </div>
+      <div class="metric-delta {{if $e.IsRegression}}regression{{else}}improvement{{end}}">
+        {{if gt $e.PctChange 0.0}}+{{end}}{{printf "%.2f" $e.PctChange}}%
+      </div>
+      <div class="metric-base">Baseline: {{printf "%.2f" $e.Baseline}}%</div>
+    </div>
+
+    {{- $rp99 := .Read.P99 -}}
+    <div class="card">
+      <div class="metric-name">Read p99 (ms)</div>
+      <div class="metric-value {{if $rp99.IsRegression}}regression{{else}}improvement{{end}}">
+        {{printf "%.2f" $rp99.Candidate}}
+      </div>
+      <div class="metric-delta {{if $rp99.IsRegression}}regression{{else}}improvement{{end}}">
+        {{if gt $rp99.PctChange 0.0}}+{{end}}{{printf "%.1f" $rp99.PctChange}}%
+      </div>
+      <div class="metric-base">Baseline: {{printf "%.2f" $rp99.Baseline}} ms</div>
+    </div>
+
+    {{- $wp99 := .Write.P99 -}}
+    <div class="card">
+      <div class="metric-name">Write p99 (ms)</div>
+      <div class="metric-value {{if $wp99.IsRegression}}regression{{else}}improvement{{end}}">
+        {{printf "%.2f" $wp99.Candidate}}
+      </div>
+      <div class="metric-delta {{if $wp99.IsRegression}}regression{{else}}improvement{{end}}">
+        {{if gt $wp99.PctChange 0.0}}+{{end}}{{printf "%.1f" $wp99.PctChange}}%
+      </div>
+      <div class="metric-base">Baseline: {{printf "%.2f" $wp99.Baseline}} ms</div>
+    </div>
+
+    {{- $rp50 := .Read.P50 -}}
+    <div class="card">
+      <div class="metric-name">Read p50 (ms)</div>
+      <div class="metric-value {{if $rp50.IsRegression}}regression{{else}}improvement{{end}}">
+        {{printf "%.2f" $rp50.Candidate}}
+      </div>
+      <div class="metric-delta {{if $rp50.IsRegression}}regression{{else}}improvement{{end}}">
+        {{if gt $rp50.PctChange 0.0}}+{{end}}{{printf "%.1f" $rp50.PctChange}}%
+      </div>
+      <div class="metric-base">Baseline: {{printf "%.2f" $rp50.Baseline}} ms</div>
+    </div>
+
+    {{- $wp50 := .Write.P50 -}}
+    <div class="card">
+      <div class="metric-name">Write p50 (ms)</div>
+      <div class="metric-value {{if $wp50.IsRegression}}regression{{else}}improvement{{end}}">
+        {{printf "%.2f" $wp50.Candidate}}
+      </div>
+      <div class="metric-delta {{if $wp50.IsRegression}}regression{{else}}improvement{{end}}">
+        {{if gt $wp50.PctChange 0.0}}+{{end}}{{printf "%.1f" $wp50.PctChange}}%
+      </div>
+      <div class="metric-base">Baseline: {{printf "%.2f" $wp50.Baseline}} ms</div>
+    </div>
+
+  </div>
+</section>
+
+<!-- ── Latency Tables ───────────────────────────────────────────────── -->
+<section>
+  <h2>Latency Percentiles</h2>
+  <div class="tables-row">
+
+    <div>
+      <h3 style="color:#a0aec0;font-size:0.8rem;text-transform:uppercase;letter-spacing:.05em;margin-bottom:.5rem;">Reads</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Percentile</th>
+            <th>Baseline (ms)</th>
+            <th>Candidate (ms)</th>
+            <th>Delta</th>
+            <th>Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range latencyRows .Read}}
+          <tr>
+            <td class="percentile-label">{{.Label}}</td>
+            <td>{{printf "%.2f" .Baseline}}</td>
+            <td>{{printf "%.2f" .Candidate}}</td>
+            <td class="{{if .IsRegression}}regression{{else}}improvement{{end}}">
+              {{if gt .AbsDiff 0.0}}+{{end}}{{printf "%.2f" .AbsDiff}}
+            </td>
+            <td class="{{if .IsRegression}}regression{{else}}improvement{{end}}">
+              {{if gt .PctChange 0.0}}+{{end}}{{printf "%.1f" .PctChange}}%
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+
+    <div>
+      <h3 style="color:#a0aec0;font-size:0.8rem;text-transform:uppercase;letter-spacing:.05em;margin-bottom:.5rem;">Writes</h3>
+      <table>
+        <thead>
+          <tr>
+            <th>Percentile</th>
+            <th>Baseline (ms)</th>
+            <th>Candidate (ms)</th>
+            <th>Delta</th>
+            <th>Change</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range latencyRows .Write}}
+          <tr>
+            <td class="percentile-label">{{.Label}}</td>
+            <td>{{printf "%.2f" .Baseline}}</td>
+            <td>{{printf "%.2f" .Candidate}}</td>
+            <td class="{{if .IsRegression}}regression{{else}}improvement{{end}}">
+              {{if gt .AbsDiff 0.0}}+{{end}}{{printf "%.2f" .AbsDiff}}
+            </td>
+            <td class="{{if .IsRegression}}regression{{else}}improvement{{end}}">
+              {{if gt .PctChange 0.0}}+{{end}}{{printf "%.1f" .PctChange}}%
+            </td>
+          </tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+
+  </div>
+</section>
+
+<!-- ── Charts ──────────────────────────────────────────────────────── -->
+<section>
+  <h2>Charts</h2>
+  <div class="charts-row">
+    <div class="chart-card">
+      <h3>Read Latency (ms)</h3>
+      <canvas id="readChart"></canvas>
+    </div>
+    <div class="chart-card">
+      <h3>Write Latency (ms)</h3>
+      <canvas id="writeChart"></canvas>
+    </div>
+  </div>
+</section>
+
+<footer>GoBench — generated at {{.GeneratedAt.Format "2006-01-02T15:04:05Z"}}</footer>
+
+<script>
+const labels = ['min', 'p50', 'p90', 'p95', 'p99', 'max'];
+
+const baselineColor   = 'rgba(144, 205, 244, 0.85)';
+const candidateColor  = 'rgba(104, 211, 145, 0.85)';
+const regressionColor = 'rgba(252, 129, 129, 0.85)';
+
+function candidateColors(baseline, candidate) {
+  return candidate.map((v, i) => v > baseline[i] ? regressionColor : candidateColor);
+}
+
+function makeChart(id, baselineData, candidateData, baselineLabel, candidateLabel) {
+  const candColors = candidateColors(baselineData, candidateData);
+  new Chart(document.getElementById(id), {
+    type: 'bar',
+    data: {
+      labels,
+      datasets: [
+        {
+          label: baselineLabel,
+          data: baselineData,
+          backgroundColor: baselineColor,
+          borderRadius: 4,
+        },
+        {
+          label: candidateLabel,
+          data: candidateData,
+          backgroundColor: candColors,
+          borderRadius: 4,
+        }
+      ]
+    },
+    options: {
+      responsive: true,
+      plugins: {
+        legend: { labels: { color: '#a0aec0' } },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.parsed.y.toFixed(2)} ms` } }
+      },
+      scales: {
+        x: { ticks: { color: '#a0aec0' }, grid: { color: '#2d3748' } },
+        y: {
+          ticks: { color: '#a0aec0', callback: v => v + ' ms' },
+          grid: { color: '#2d3748' },
+          beginAtZero: true
+        }
+      }
+    }
+  });
+}
+
+makeChart('readChart',
+  [{{.Read.Min.Baseline}}, {{.Read.P50.Baseline}}, {{.Read.P90.Baseline}}, {{.Read.P95.Baseline}}, {{.Read.P99.Baseline}}, {{.Read.Max.Baseline}}],
+  [{{.Read.Min.Candidate}}, {{.Read.P50.Candidate}}, {{.Read.P90.Candidate}}, {{.Read.P95.Candidate}}, {{.Read.P99.Candidate}}, {{.Read.Max.Candidate}}],
+  '{{.BaselineID}}', '{{.CandidateID}}'
+);
+
+makeChart('writeChart',
+  [{{.Write.Min.Baseline}}, {{.Write.P50.Baseline}}, {{.Write.P90.Baseline}}, {{.Write.P95.Baseline}}, {{.Write.P99.Baseline}}, {{.Write.Max.Baseline}}],
+  [{{.Write.Min.Candidate}}, {{.Write.P50.Candidate}}, {{.Write.P90.Candidate}}, {{.Write.P95.Candidate}}, {{.Write.P99.Candidate}}, {{.Write.Max.Candidate}}],
+  '{{.BaselineID}}', '{{.CandidateID}}'
+);
+</script>
+</body>
+</html>

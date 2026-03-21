@@ -11,10 +11,10 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
+	"time"
 
-	// Import internal/adapter so all adapter init() functions run, registering
-	// every backend (mock, and real DBs added in later phases) in the factory.
 	"github.com/rajathnavadapr/query-hammer/internal/adapter"
 	"github.com/rajathnavadapr/query-hammer/internal/config"
 	"github.com/rajathnavadapr/query-hammer/internal/engine"
@@ -32,14 +32,14 @@ func main() {
 	case "run":
 		if err := runCmd(os.Args[2:]); err != nil {
 			if !errors.Is(err, flag.ErrHelp) {
-				fmt.Fprintf(os.Stderr, "error: %v\n", err)
+				slog.Error("run failed", "error", err)
 			}
 			os.Exit(1)
 		}
 	case "compare":
 		if err := compareCmd(os.Args[2:]); err != nil {
 			if !errors.Is(err, flag.ErrHelp) {
-				fmt.Fprintf(os.Stderr, "error: %v\n", err)
+				slog.Error("compare failed", "error", err)
 			}
 			os.Exit(1)
 		}
@@ -56,6 +56,7 @@ func runCmd(args []string) error {
 	configPath := fs.String("config", "", "path to workload config file (YAML or JSON) [required]")
 	adapterName := fs.String("adapter", "", "override the adapter specified in the config file")
 	outputDir := fs.String("output-dir", "./results", "directory for JSON result output")
+	logLevel := fs.String("log-level", "info", "log verbosity: debug, info, warn, error")
 
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -64,6 +65,8 @@ func runCmd(args []string) error {
 		fs.Usage()
 		return fmt.Errorf("--config is required")
 	}
+
+	setupLogger(*logLevel)
 
 	cfg, err := config.Load(*configPath)
 	if err != nil {
@@ -76,6 +79,24 @@ func runCmd(args []string) error {
 	return executePipeline(cfg, *outputDir)
 }
 
+// setupLogger configures the global slog logger with the requested level,
+// outputting human-readable text to stderr.
+func setupLogger(level string) {
+	var lvl slog.Level
+	switch level {
+	case "debug":
+		lvl = slog.LevelDebug
+	case "warn":
+		lvl = slog.LevelWarn
+	case "error":
+		lvl = slog.LevelError
+	default:
+		lvl = slog.LevelInfo
+	}
+	h := slog.NewTextHandler(os.Stderr, &slog.HandlerOptions{Level: lvl})
+	slog.SetDefault(slog.New(h))
+}
+
 // executePipeline runs the full benchmark pipeline for the given config and
 // writes the result JSON to outputDir. It is separated from flag parsing so
 // it can be called directly in tests.
@@ -86,8 +107,15 @@ func executePipeline(cfg *config.WorkloadConfig, outputDir string) error {
 	}
 
 	runID := metrics.GenerateRunID(cfg.Adapter, cfg.Name)
-	fmt.Printf("[gobench] run_id=%s  adapter=%s  concurrency=%d  duration=%s\n",
-		runID, cfg.Adapter, cfg.Concurrency, cfg.Duration)
+
+	slog.Info("starting benchmark",
+		"run_id", runID,
+		"adapter", cfg.Adapter,
+		"concurrency", cfg.Concurrency,
+		"duration", cfg.Duration,
+		"warmup", cfg.WarmupDuration,
+		"record_count", cfg.RecordCount,
+	)
 
 	r := engine.NewRunner(a, *cfg)
 	c := metrics.NewCollector()
@@ -99,12 +127,36 @@ func executePipeline(cfg *config.WorkloadConfig, outputDir string) error {
 		c.Collect(r.ResultsChan())
 	}()
 
+	// Live progress reporter: prints ops/sec to stderr every second while the
+	// steady-state phase is running. It exits when the runner finishes.
+	progressDone := make(chan struct{})
+	go func() {
+		defer close(progressDone)
+		ticker := time.NewTicker(time.Second)
+		defer ticker.Stop()
+		var prev int64
+		for {
+			select {
+			case <-collectDone:
+				return
+			case t := <-ticker.C:
+				cur := c.LiveOps()
+				rate := cur - prev
+				prev = cur
+				fmt.Fprintf(os.Stderr, "\r[gobench] %s  ops/s=%-7d  total_ops=%-8d",
+					t.Format("15:04:05"), rate, cur)
+			}
+		}
+	}()
+
 	if err := r.Run(context.Background()); err != nil && !errors.Is(err, context.Canceled) {
-		fmt.Fprintf(os.Stderr, "warning: run ended with error: %v\n", err)
+		slog.Warn("run ended with error", "error", err)
 	}
 
-	// Wait for the collector to drain any results buffered in the channel.
+	// Wait for the collector to drain and progress reporter to flush.
 	<-collectDone
+	<-progressDone
+	fmt.Fprintln(os.Stderr) // newline after the progress line
 
 	summary := c.Summary(runID, cfg.Adapter, cfg.Concurrency, cfg.Duration)
 
@@ -113,13 +165,21 @@ func executePipeline(cfg *config.WorkloadConfig, outputDir string) error {
 		return fmt.Errorf("writing report: %w", err)
 	}
 
-	fmt.Printf("[gobench] total_ops=%-8d  throughput=%.1f ops/s  errors=%d\n",
-		summary.TotalOps, summary.Throughput, summary.Errors)
-	fmt.Printf("[gobench] read  p50=%.2fms  p99=%.2fms\n",
-		summary.ReadStats.Percentiles["p50"], summary.ReadStats.Percentiles["p99"])
-	fmt.Printf("[gobench] write p50=%.2fms  p99=%.2fms\n",
-		summary.WriteStats.Percentiles["p50"], summary.WriteStats.Percentiles["p99"])
-	fmt.Printf("[gobench] report → %s\n", outPath)
+	slog.Info("benchmark complete",
+		"total_ops", summary.TotalOps,
+		"throughput_ops_s", fmt.Sprintf("%.1f", summary.Throughput),
+		"errors", summary.Errors,
+	)
+	slog.Info("read latency",
+		"p50_ms", fmt.Sprintf("%.2f", summary.ReadStats.Percentiles["p50"]),
+		"p99_ms", fmt.Sprintf("%.2f", summary.ReadStats.Percentiles["p99"]),
+	)
+	slog.Info("write latency",
+		"p50_ms", fmt.Sprintf("%.2f", summary.WriteStats.Percentiles["p50"]),
+		"p99_ms", fmt.Sprintf("%.2f", summary.WriteStats.Percentiles["p99"]),
+	)
+	slog.Info("report written", "path", outPath)
+
 	return nil
 }
 
@@ -129,6 +189,7 @@ func compareCmd(args []string) error {
 	baseline := fs.String("baseline", "", "path to baseline JSON result [required]")
 	candidate := fs.String("candidate", "", "path to candidate JSON result [required]")
 	output := fs.String("output", "comparison_report.html", "path for the HTML comparison report")
+	logLevel := fs.String("log-level", "info", "log verbosity: debug, info, warn, error")
 
 	if err := fs.Parse(args); err != nil {
 		return err
@@ -138,8 +199,36 @@ func compareCmd(args []string) error {
 		return fmt.Errorf("--baseline and --candidate are both required")
 	}
 
-	// TODO(Phase 7): wire compare logic and HTML report generation.
-	fmt.Printf("compare: baseline=%s candidate=%s output=%s\n", *baseline, *candidate, *output)
+	setupLogger(*logLevel)
+
+	data, err := report.CompareRuns(*baseline, *candidate)
+	if err != nil {
+		return fmt.Errorf("comparing runs: %w", err)
+	}
+
+	if err := report.WriteHTML(data, *output); err != nil {
+		return fmt.Errorf("writing HTML report: %w", err)
+	}
+
+	slog.Info("comparison report written", "path", *output)
+	slog.Info("throughput delta",
+		"baseline_ops_s", fmt.Sprintf("%.1f", data.Throughput.Baseline),
+		"candidate_ops_s", fmt.Sprintf("%.1f", data.Throughput.Candidate),
+		"pct_change", fmt.Sprintf("%.1f%%", data.Throughput.PctChange),
+		"regression", data.Throughput.IsRegression,
+	)
+	slog.Info("read p99 delta",
+		"baseline_ms", fmt.Sprintf("%.2f", data.Read.P99.Baseline),
+		"candidate_ms", fmt.Sprintf("%.2f", data.Read.P99.Candidate),
+		"pct_change", fmt.Sprintf("%.1f%%", data.Read.P99.PctChange),
+		"regression", data.Read.P99.IsRegression,
+	)
+	slog.Info("write p99 delta",
+		"baseline_ms", fmt.Sprintf("%.2f", data.Write.P99.Baseline),
+		"candidate_ms", fmt.Sprintf("%.2f", data.Write.P99.Candidate),
+		"pct_change", fmt.Sprintf("%.1f%%", data.Write.P99.PctChange),
+		"regression", data.Write.P99.IsRegression,
+	)
 	return nil
 }
 
