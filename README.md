@@ -4,6 +4,47 @@ GoBench is a highly concurrent database benchmarking tool written in Go. It test
 
 ---
 
+## When to Use This Tool
+
+GoBench answers one class of question: **"Given this data model and this query pattern, how does this database behave under N concurrent clients sustained over time?"**
+
+### Good fits
+
+| Goal | Example question |
+|---|---|
+| Cross-database comparison | "Is Postgres or ClickHouse faster for our booking-history lookup at 20 workers?" |
+| Before/after regression detection | "Did upgrading Redis from 7.0 to 7.4 change p99 latency?" |
+| Index / schema impact | "Does adding an index on `user_id, created_at DESC` move p99 from 40ms to 4ms?" |
+| Concurrency scaling | "Where does throughput flatten as workers grow from 5 → 10 → 20 → 50?" |
+| Read/write ratio sensitivity | "How does a 50/50 read-write mix compare to 80/20 on the same schema?" |
+| Configuration tuning | "Does increasing the Postgres connection pool from 10 → 40 help under heavy write load?" |
+
+### Not the right tool for
+
+| What you need | Use instead |
+|---|---|
+| Correctness / data integrity testing | Integration tests, contract tests |
+| Query plan analysis | `EXPLAIN ANALYZE`, `pg_stat_statements`, `EXPLAIN (ANALYZE, BUFFERS)` |
+| End-to-end application benchmarking (HTTP tier included) | k6, Gatling, wrk, vegeta |
+| Complex multi-step transactions or stored procedures | pgbench custom scripts, sysbench |
+| Schema migration performance | Migration tooling with manual timing |
+| Production traffic replay | Shadowtraffic, Toxiproxy |
+| Correctness under concurrent writes (linearizability) | Jepsen |
+| Capacity planning with growth modelling | Observability stack + load testing at scale |
+
+### Important caveat on synthetic workloads
+
+The default `kv` scenario (the current built-in workload) uses a flat `(id, payload)` table with random primary-key lookups. This is a **synthetic microbenchmark**: it tells you about raw engine throughput for a single-row point lookup but does **not** reflect real-application behaviour, because:
+
+- Production reads usually scan **secondary indexes**, not primary keys
+- Production reads often fetch **multiple related rows** (list queries, range scans)
+- Production writes have **temporal locality** — recent rows are hotter
+- Redis production usage often involves **pipelining and compound data structures**
+
+Domain-specific scenarios (e.g. `booking_history`) are being added to close this gap. See the [Workload Scenarios](#workload-scenarios) section.
+
+---
+
 ## Features
 
 - **Pluggable adapters** — Postgres, Redis, ClickHouse, and a zero-dependency Mock adapter
@@ -137,6 +178,48 @@ Each run writes `results/<run_id>.json`:
     "latency_percentiles_ms": { "min": 0.6, "p50": 2.78, "p90": 5.0, "p95": 5.8, "p99": 6.50, "max": 60.0 }
   }
 }
+```
+
+---
+
+## Workload Scenarios
+
+A **scenario** defines the domain model, seed logic, read pattern, and write pattern. The adapter field selects the database engine; the scenario field selects what is being tested inside it. Scenarios are adapter-aware — each database implements them differently.
+
+| Scenario | Status | What it tests |
+|---|---|---|
+| `kv` *(default)* | Stable | Single-row point lookup by primary key; flat `(id, payload)` table |
+| `booking_history` | Planned | User's booking timeline; secondary-index range scan + append write |
+
+### `kv` — Key-Value (default)
+
+All existing workload configs use this scenario implicitly. Every read is a random PK lookup; every write is an upsert with a random payload.
+
+### `booking_history` *(coming in Phase 10–12)*
+
+Models a realistic booking service history query: "fetch the last 20 bookings for a user". Each adapter implements the scenario in the idiomatic way for its engine:
+
+| Adapter | Read | Write |
+|---|---|---|
+| Postgres | `SELECT … WHERE user_id = ? ORDER BY created_at DESC LIMIT 20` on a secondary index | `INSERT INTO bookings` |
+| Redis | `ZREVRANGE user:{id}:bookings 0 19` + pipelined `HGETALL booking:{id}` | `ZADD` + `HSET` |
+| ClickHouse | `SELECT … FROM booking_events WHERE user_id = ? ORDER BY event_time DESC LIMIT 20` | Append-only `INSERT INTO booking_events` |
+
+Config example (once available):
+
+```yaml
+name: postgres-booking-history
+adapter: postgres
+scenario: booking_history
+connection_string: "postgres://gobench:gobench@localhost:5432/gobench?sslmode=disable"
+
+concurrency: 20
+duration: 30s
+warmup_duration: 5s
+
+record_count: 10000      # number of distinct users seeded
+bookings_per_user: 50    # bookings seeded per user (500k total rows)
+read_ratio: 0.8
 ```
 
 ---
